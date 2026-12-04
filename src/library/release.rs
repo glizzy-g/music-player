@@ -1,0 +1,43 @@
+use slotmap::new_key_type;
+
+use crate::library::{artist::ArtistID, track::TrackID};
+
+new_key_type! {pub struct ReleaseID;}
+
+pub struct Release{
+    name: String,
+    mbid: Option<String>,
+    artists: Vec<ArtistID>,
+    tracks: Vec<TrackID>
+}
+
+impl Release {
+    pub fn new(name: impl Into<String>) -> Self {
+        Release {
+            name: name.into(),
+            mbid: None,
+            artists: Vec::new(),
+            tracks: Vec::new()
+        }
+    }
+}
+
+impl Release {
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub fn mbid(&self) -> Option<&str> {
+        self.mbid.as_deref()
+    }
+}
+
+impl Release {
+    pub fn add_artist(&mut self, artist_id: ArtistID) {
+        self.artists.push(artist_id);
+    }
+
+    pub fn add_track(&mut self, track_id: TrackID) {
+        self.tracks.push(track_id);
+    }
+}
