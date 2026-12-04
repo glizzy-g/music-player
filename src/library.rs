@@ -104,7 +104,6 @@ impl Library {
     /// Propagates errors from PathBuf::canonicalize() (i.e. path does not exist or other such errors).
     ///
     pub fn add_track(&mut self, path: PathBuf) -> Result<TrackID, Error> {
-        println!("{}", path.display());
         let tag = Tag::read_from_path(&path)?;
 
         let track = Track::new(path);
