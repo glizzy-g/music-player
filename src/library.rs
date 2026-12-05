@@ -9,9 +9,9 @@ use crate::library::{
     track::{Track, TrackID},
 };
 
-mod artist;
-mod release;
-mod track;
+pub mod artist;
+pub mod release;
+pub mod track;
 
 /// A music library, generally corresponding to a root folder.
 ///
