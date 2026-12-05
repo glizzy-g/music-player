@@ -89,8 +89,8 @@ impl Library {
     /// # Returns
     ///
     /// - `Vec<&Track>` - The tracks associated with this library.
-    pub fn get_tracks(&self) -> Vec<&Track> {
-        self.tracks.values().collect()
+    pub fn get_tracks(&self) -> Vec<(TrackID, &Track)> {
+        self.tracks.iter().collect()
     }
 
     /// Adds a track to the library from disk, matching to release, artist, etc.
@@ -106,7 +106,9 @@ impl Library {
     pub fn add_track(&mut self, path: PathBuf) -> Result<TrackID, Error> {
         let tag = Tag::read_from_path(&path)?;
 
-        let track = Track::new(path);
+        let title = tag.title().unwrap_or("Unknown Track");
+
+        let track = Track::new(path, title);
         let track_id = self.tracks.insert(track);
 
         // Find release, or create if needed.
@@ -129,8 +131,8 @@ impl Library {
         Ok(track_id)
     }
 
-    pub fn get_releases(&self) -> Vec<&Release> {
-        self.releases.values().collect()
+    pub fn get_releases(&self) -> Vec<(ReleaseID, &Release)> {
+        self.releases.iter().collect()
     }
 
     pub fn add_release(&mut self, name: impl Into<String>) -> ReleaseID {
@@ -138,8 +140,8 @@ impl Library {
         self.releases.insert(release)
     }
 
-    pub fn get_artists(&self) -> Vec<&Artist> {
-        self.artists.values().collect()
+    pub fn get_artists(&self) -> Vec<(ArtistID, &Artist)> {
+        self.artists.iter().collect()
     }
 
     pub fn add_artist(&mut self, name: impl Into<String>) -> ArtistID {
