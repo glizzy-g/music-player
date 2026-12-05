@@ -84,7 +84,9 @@ impl Player {
         let _ = self.player.try_seek(pos);
     }
 
-
+    pub fn clear(&mut self) {
+        self.player.clear();
+    }
 }
 
 /// Data loading
