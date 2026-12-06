@@ -37,6 +37,10 @@ impl Release {
         self.artists.push(artist_id);
     }
 
+    pub fn get_tracks(&self) -> &Vec<TrackID> {
+        &self.tracks
+    }
+
     pub fn add_track(&mut self, track_id: TrackID) {
         self.tracks.push(track_id);
     }
