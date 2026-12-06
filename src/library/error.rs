@@ -11,13 +11,13 @@ enum ErrorEnum {
 }
 
 impl From<std::io::Error> for Error {
-    fn from(e: std::io::Error) -> Self {
-        Self(ErrorEnum::Io(e))
+    fn from(value: std::io::Error) -> Self {
+        Self(ErrorEnum::Io(value))
     }
 }
 
 impl From<id3::Error> for Error {
-    fn from(e: id3::Error) -> Self {
-        Self(ErrorEnum::Metadata(e))
+    fn from(value: id3::Error) -> Self {
+        Self(ErrorEnum::Metadata(value))
     }
 }
