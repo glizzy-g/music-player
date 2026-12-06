@@ -135,6 +135,10 @@ impl Library {
         self.releases.iter().collect()
     }
 
+    pub fn get_release(&self, release_id: ReleaseID) -> &Release {
+        &self.releases[release_id]
+    }
+
     pub fn add_release(&mut self, name: impl Into<String>) -> ReleaseID {
         let release = Release::new(name);
         self.releases.insert(release)
@@ -142,6 +146,10 @@ impl Library {
 
     pub fn get_artists(&self) -> Vec<(ArtistID, &Artist)> {
         self.artists.iter().collect()
+    }
+
+    pub fn get_artist(&self, artist_id: ArtistID) -> &Artist {
+        &self.artists[artist_id]
     }
 
     pub fn add_artist(&mut self, name: impl Into<String>) -> ArtistID {
