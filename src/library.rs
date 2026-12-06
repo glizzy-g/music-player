@@ -5,11 +5,13 @@ use slotmap::SlotMap;
 
 use crate::library::{
     artist::{Artist, ArtistID},
+    error::Error,
     release::{Release, ReleaseID},
     track::{Track, TrackID},
 };
 
 pub mod artist;
+pub mod error;
 pub mod release;
 pub mod track;
 
@@ -24,14 +26,6 @@ pub struct Library {
     tracks: SlotMap<TrackID, Track>,
     releases: SlotMap<ReleaseID, Release>,
     artists: SlotMap<ArtistID, Artist>,
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    #[error(transparent)]
-    Io(#[from] std::io::Error),
-    #[error(transparent)]
-    Id3(#[from] id3::Error),
 }
 
 impl Library {
