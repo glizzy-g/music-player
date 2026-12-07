@@ -1,13 +1,15 @@
 use std::{fs::read_dir, path::PathBuf};
 
-use id3::{Tag, TagLike};
 use slotmap::SlotMap;
 
-use crate::library::{
-    artist::{Artist, ArtistID},
-    error::Error,
-    release::{Release, ReleaseID},
-    track::{Track, TrackID},
+use crate::{
+    library::{
+        artist::{Artist, ArtistID},
+        error::Error,
+        release::{Release, ReleaseID},
+        track::{Track, TrackID},
+    },
+    metadata::Metadata,
 };
 
 pub mod artist;
@@ -98,29 +100,37 @@ impl Library {
     /// Propagates errors from PathBuf::canonicalize() (i.e. path does not exist or other such errors).
     ///
     pub fn add_track(&mut self, path: PathBuf) -> Result<TrackID, Error> {
-        let tag = Tag::read_from_path(&path)?;
+        let metadata = Metadata::new(&path)?;
 
-        let title = tag.title().unwrap_or("Unknown Track");
+        let title = match metadata.title() {
+            Some(title) => title.join("/"),
+            None => "Unknown Track".to_string(),
+        };
 
-        let track = Track::new(path, title);
+        let duration = metadata.duration();
+
+        let track = Track::new(path, title, duration);
         let track_id = self.tracks.insert(track);
 
         // Find release, or create if needed.
-        let release_id = match Library::get_release_by_tag(self, &tag) {
-            Some(id) => id,
-            None => self.add_release(tag.album().unwrap_or("Unknown Album")),
-        };
-        self.releases[release_id].add_track(track_id);
+        let release_ids = self.get_release_by_tag(&metadata);
+        let artist_ids = self.get_artist_by_tag(&metadata);
+
+        if let Some(r_ids) = &release_ids {
+            for release_id in r_ids {
+                self.releases[*release_id].add_track(track_id);
+            }
+        }
+
+        if let (Some(a_ids), Some(r_ids)) = (&artist_ids, &release_ids) {
+            for artist_id in a_ids {
+                for release_id in r_ids {
+                    self.artists[*artist_id].add_release(*release_id);
+                }
+            }
+        }
 
         // Match Artist
-        let artist_id = match Library::get_artist_by_tag(self, &tag) {
-            Some(id) => id,
-            None => self.add_artist(
-                tag.album_artist()
-                    .unwrap_or_else(|| tag.artist().unwrap_or("Unknown Artist")),
-            ),
-        };
-        self.artists[artist_id].add_release(release_id);
 
         Ok(track_id)
     }
@@ -158,23 +168,35 @@ impl Library {
     /// # Returns
     ///
     /// - `Option<ArtistID>` - Some(ArtistID) of the tag's artist, or None if no match could be found.
-    fn get_artist_by_tag(&self, tag: &Tag) -> Option<ArtistID> {
-        // Match MusicBrainz Artist Id
-        if let Some(mbid) = tag.get("TXXX:MusicBrainz Album Artist Id") {
-            for artist in self.artists.iter() {
-                if Some(mbid.content().text()) == Some(artist.1.mbid()) {
-                    return Some(artist.0);
+    fn get_artist_by_tag(&self, tag: &Metadata) -> Option<Vec<ArtistID>> {
+        let mut artists: Vec<ArtistID> = Vec::new();
+
+        // Match musicbrainz id
+        let musicbrainz_ids = tag.get("MusicBrainz Album Artist Id");
+        if let Some(musicbrainz_ids) = &musicbrainz_ids {
+            for mbid in musicbrainz_ids {
+                for artist in self.artists.iter() {
+                    if let Some(artist_mbid) = artist.1.mbid()
+                        && artist_mbid == mbid
+                    {
+                        artists.push(artist.0);
+                    }
                 }
             }
+            return Some(artists);
         }
 
         // Match artist tag
-        if let Some(album_artist) = tag.album_artist().or_else(|| tag.artist()) {
-            for artist in self.artists.iter() {
-                if album_artist == artist.1.name() {
-                    return Some(artist.0);
+        let artist_names = tag.album_artist().or_else(|| tag.artist());
+        if let Some(artist_names) = artist_names {
+            for artist_name in artist_names {
+                for artist in self.artists.iter() {
+                    if artist_name == artist.1.name() {
+                        artists.push(artist.0);
+                    }
                 }
             }
+            return Some(artists);
         }
 
         None
@@ -185,23 +207,35 @@ impl Library {
     /// # Returns
     ///
     /// - `Option<ArtistID>` - Some(ReleaseID) of the tag's release, or None if no match could be found.
-    fn get_release_by_tag(&self, tag: &Tag) -> Option<ReleaseID> {
-        // Match MusicBrainz Album Id
-        if let Some(mbid) = tag.get("TXXX:MusicBrainz Album Id") {
-            for release in self.releases.iter() {
-                if Some(mbid.content().text()) == Some(release.1.mbid()) {
-                    return Some(release.0);
+    fn get_release_by_tag(&self, tag: &Metadata) -> Option<Vec<ReleaseID>> {
+        let mut releases: Vec<ReleaseID> = Vec::new();
+
+        // Match musicbrainz id
+        let musicbrainz_ids = tag.get("MusicBrainz Album Id");
+        if let Some(musicbrainz_ids) = musicbrainz_ids {
+            for mbid in musicbrainz_ids {
+                for release in self.releases.iter() {
+                    if let Some(release_mbid) = release.1.mbid()
+                        && release_mbid == mbid
+                    {
+                        releases.push(release.0);
+                    }
                 }
             }
-        };
+            return Some(releases);
+        }
 
         // Match album tag
-        if let Some(album) = tag.album() {
-            for release in self.releases.iter() {
-                if album == release.1.name() {
-                    return Some(release.0);
+        let release_names = tag.album();
+        if let Some(release_names) = release_names {
+            for release_name in release_names {
+                for release in self.releases.iter() {
+                    if release_name == release.1.name() {
+                        releases.push(release.0);
+                    }
                 }
             }
+            return Some(releases);
         }
 
         None

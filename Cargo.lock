@@ -309,17 +309,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
 
 [[package]]
-name = "id3"
-version = "1.17.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "978b6fd2b9abc73c8b8db74f2d011dfa04f0f3497b2f7789852dbae51fe5f9ae"
-dependencies = [
- "bitflags 2.13.2",
- "byteorder",
- "flate2",
-]
-
-[[package]]
 name = "indexmap"
 version = "2.14.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -469,7 +458,6 @@ checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 name = "music-player"
 version = "0.1.0"
 dependencies = [
- "id3",
  "mutagen-rs",
  "rodio",
  "slotmap",

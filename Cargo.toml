@@ -4,7 +4,6 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-id3 = "1.17.4"
 mutagen-rs = "0.2.7"
 rodio = "0.23.0"
 slotmap = "1.1.1"

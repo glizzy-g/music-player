@@ -1,3 +1,5 @@
+use crate::metadata;
+
 #[derive(Debug, thiserror::Error)]
 #[error(transparent)]
 pub struct Error(#[from] ErrorEnum);
@@ -7,7 +9,7 @@ enum ErrorEnum {
     #[error("Error reading file: {0}")]
     Io(#[from] std::io::Error),
     #[error("Error reading metadata: {0}")]
-    Metadata(#[from] id3::Error),
+    Metadata(#[from] metadata::error::Error),
 }
 
 impl From<std::io::Error> for Error {
@@ -16,8 +18,8 @@ impl From<std::io::Error> for Error {
     }
 }
 
-impl From<id3::Error> for Error {
-    fn from(value: id3::Error) -> Self {
+impl From<metadata::error::Error> for Error {
+    fn from(value: metadata::error::Error) -> Self {
         Self(ErrorEnum::Metadata(value))
     }
 }
