@@ -1,10 +1,11 @@
 [package]
 name = "music-player"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 
 [dependencies]
-mutagen-rs = "0.2.7"
+id3 = "1.17.6"
+mp3-duration = "0.1.10"
 rodio = "0.23.0"
 slotmap = "1.1.1"
 thiserror = "2.0.21"

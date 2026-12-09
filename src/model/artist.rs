@@ -1,21 +1,21 @@
 use slotmap::new_key_type;
 
-use crate::library::release::ReleaseID;
+use crate::model::release::ReleaseID;
 
 new_key_type! {pub struct ArtistID;}
 
-pub struct Artist{
+pub struct Artist {
     name: String,
     mbid: Option<String>,
     releases: Vec<ReleaseID>,
 }
 
 impl Artist {
-    pub fn new(name: impl Into<String>) -> Self {
+    pub fn new(name: impl Into<String>, mbid: impl Into<Option<String>>) -> Self {
         Artist {
             name: name.into(),
-            mbid: None,
-            releases: Vec::new()
+            mbid: mbid.into(),
+            releases: Vec::new(),
         }
     }
 }

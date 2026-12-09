@@ -1,34 +1,35 @@
-use std::{io::{Read, Seek}, time::Duration};
 use rodio::{Decoder, MixerDeviceSink};
+use std::{
+    io::{Read, Seek},
+    time::Duration,
+};
 
 /// An audio player.
-/// 
+///
 /// # Fields
-/// 
+///
 /// - `handle` (`MixerDeviceSink`) - rodio playback device.
 /// - `player` (`rodio`) - rodio player.
 pub struct Player {
     // Drop ends playback.
     #[allow(dead_code)]
     handle: MixerDeviceSink,
-    player: rodio::Player
+    player: rodio::Player,
 }
 
 /// Constructor
 impl Player {
     /// Constructor for Player.
-    /// 
+    ///
     /// # Returns
-    /// 
+    ///
     /// - `Self` - An audio player.
     pub fn new() -> Self {
-        let handle = rodio::DeviceSinkBuilder::open_default_sink().expect("open default audio stream");
+        let handle =
+            rodio::DeviceSinkBuilder::open_default_sink().expect("open default audio stream");
         let player = rodio::Player::connect_new(handle.mixer());
 
-        Player{
-            handle,
-            player
-        }
+        Player { handle, player }
     }
 }
 
@@ -59,19 +60,17 @@ impl Player {
     pub fn toggle_playback(&mut self) {
         if self.is_paused() {
             self.play();
-        }
-        else {
+        } else {
             self.pause();
         }
     }
 
-    /// Set internal playback volume.
-    pub fn set_volume(&mut self, value: f32) {
+    /*pub fn set_volume(&mut self, value: f32) {
         self.player.set_volume(value);
     }
 
     /// Set naive playback speed.
-    /// 
+    ///
     /// This will play the track at value times speed.
     /// This is a naive process, i.e. the pitch will shift with speed.
     // TODO: Consider a paulstretch speed shift?
@@ -82,10 +81,14 @@ impl Player {
     /// Seek to the specified duration.
     pub fn seek(&mut self, pos: Duration) {
         let _ = self.player.try_seek(pos);
-    }
+    }*/
 
     pub fn clear(&mut self) {
         self.player.clear();
+    }
+
+    pub fn get_pos(&self) -> Duration {
+        self.player.get_pos()
     }
 }
 

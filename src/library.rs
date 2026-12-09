@@ -1,21 +1,22 @@
-use std::{fs::read_dir, path::PathBuf};
+use std::{
+    fs::{DirEntry, ReadDir, read_dir},
+    io,
+    path::{Path, PathBuf},
+};
 
 use slotmap::SlotMap;
 
 use crate::{
-    library::{
+    library::error::{ScanError, TrackParseError},
+    metadata::Metadata,
+    model::{
         artist::{Artist, ArtistID},
-        error::Error,
         release::{Release, ReleaseID},
         track::{Track, TrackID},
     },
-    metadata::Metadata,
 };
 
-pub mod artist;
 pub mod error;
-pub mod release;
-pub mod track;
 
 /// A music library, generally corresponding to a root folder.
 ///
@@ -52,17 +53,63 @@ impl Default for Library {
 }
 
 impl Library {
-    pub fn scan(&mut self, path: &PathBuf) -> Result<(), Error> {
-        let dir_entries = read_dir(path)?;
-        for entry in dir_entries {
+    pub fn scan(&mut self, path: impl AsRef<Path>) -> Result<(), ScanError> {
+        let mut track_files: Vec<DirEntry> = Vec::new();
+
+        let start_dir = read_dir(path)?;
+        Self::scan_folder_recursive(start_dir, &mut track_files)?;
+
+        let mut parsed_tracks: Vec<(Track, Vec<Release>, Vec<Artist>)> = Vec::new();
+
+        for track_file in track_files {
+            parsed_tracks.push(Self::parse_track_metadata(track_file.path())?);
+        }
+
+        for parsed_track in parsed_tracks {
+            let track_id = self.add_track(parsed_track.0);
+
+            let release_ids: Vec<ReleaseID> = parsed_track
+                .1
+                .into_iter()
+                .map(|release| match self.match_release(&release) {
+                    Some(id) => id,
+                    None => self.add_release(release),
+                })
+                .collect();
+
+            let artist_ids: Vec<ArtistID> = parsed_track
+                .2
+                .into_iter()
+                .map(|artist| match self.match_artist(&artist) {
+                    Some(id) => id,
+                    None => self.add_artist(artist),
+                })
+                .collect();
+
+            for id in &release_ids {
+                self.releases[*id].add_track(track_id);
+            }
+
+            for id in &artist_ids {
+                for release_id in &release_ids {
+                    self.artists[*id].add_release(*release_id);
+                }
+            }
+        }
+
+        Ok(())
+    }
+
+    fn scan_folder_recursive(dir: ReadDir, acc: &mut Vec<DirEntry>) -> Result<(), io::Error> {
+        for entry in dir {
             let entry = entry?;
 
             if entry.file_type()?.is_dir() {
-                self.scan(&entry.path())?;
+                Self::scan_folder_recursive(read_dir(entry.path())?, acc)?;
             } else if entry.file_type()?.is_file()
                 && entry.path().extension().is_some_and(|ext| ext == "mp3")
             {
-                self.add_track(entry.path())?;
+                acc.push(entry);
             }
         }
 
@@ -85,121 +132,125 @@ impl Library {
     /// # Returns
     ///
     /// - `Vec<&Track>` - The tracks associated with this library.
-    pub fn get_tracks(&self) -> Vec<(TrackID, &Track)> {
-        self.tracks.iter().collect()
+    pub fn get_tracks(&self) -> impl Iterator<Item = (TrackID, &Track)> {
+        self.tracks.iter()
     }
 
-    /// Adds a track to the library from disk, matching to release, artist, etc.
-    ///
-    /// # Returns
-    ///
-    /// - `Result<TrackID, std::io::Error>` - The ID of the added track, or an error.
-    ///
-    /// # Errors
-    ///
-    /// Propagates errors from PathBuf::canonicalize() (i.e. path does not exist or other such errors).
-    ///
-    pub fn add_track(&mut self, path: PathBuf) -> Result<TrackID, Error> {
-        let metadata = Metadata::new(&path)?;
-
-        let title = match metadata.title() {
-            Some(title) => title.join("/"),
-            None => "Unknown Track".to_string(),
-        };
-
-        let duration = metadata.duration();
-
-        let track = Track::new(path, title, duration);
-        let track_id = self.tracks.insert(track);
-
-        // Find release, or create if needed.
-        let release_ids = self.get_release_by_tag(&metadata);
-        let artist_ids = self.get_artist_by_tag(&metadata);
-
-        if let Some(r_ids) = &release_ids {
-            for release_id in r_ids {
-                self.releases[*release_id].add_track(track_id);
-            }
-        }
-
-        if let (Some(a_ids), Some(r_ids)) = (&artist_ids, &release_ids) {
-            for artist_id in a_ids {
-                for release_id in r_ids {
-                    self.artists[*artist_id].add_release(*release_id);
-                }
-            }
-        }
-
-        // Match Artist
-
-        Ok(track_id)
+    pub fn add_track(&mut self, track: Track) -> TrackID {
+        self.tracks.insert(track)
     }
 
-    pub fn get_releases(&self) -> Vec<(ReleaseID, &Release)> {
-        self.releases.iter().collect()
+    pub fn get_releases(&self) -> impl Iterator<Item = (ReleaseID, &Release)> {
+        self.releases.iter()
     }
 
     pub fn get_release(&self, release_id: ReleaseID) -> &Release {
         &self.releases[release_id]
     }
 
-    pub fn add_release(&mut self, name: impl Into<String>) -> ReleaseID {
-        let release = Release::new(name);
+    pub fn match_release(&self, match_release: &Release) -> Option<ReleaseID> {
+        for release in self.releases.iter() {
+            if let Some(mbid) = release.1.mbid()
+                && let Some(match_mbid) = match_release.mbid()
+                && match_mbid == mbid
+            {
+                return Some(release.0);
+            }
+        }
+        for release in self.releases.iter() {
+            if release.1.name() == match_release.name() {
+                return Some(release.0);
+            }
+        }
+
+        None
+    }
+
+    pub fn add_release(&mut self, release: Release) -> ReleaseID {
         self.releases.insert(release)
     }
 
-    pub fn get_artists(&self) -> Vec<(ArtistID, &Artist)> {
-        self.artists.iter().collect()
+    pub fn get_artists(&self) -> impl Iterator<Item = (ArtistID, &Artist)> {
+        self.artists.iter()
     }
 
     pub fn get_artist(&self, artist_id: ArtistID) -> &Artist {
         &self.artists[artist_id]
     }
 
-    pub fn add_artist(&mut self, name: impl Into<String>) -> ArtistID {
-        let artist = Artist::new(name);
+    pub fn match_artist(&self, match_artist: &Artist) -> Option<ArtistID> {
+        for artist in self.artists.iter() {
+            if let Some(mbid) = artist.1.mbid()
+                && let Some(match_mbid) = match_artist.mbid()
+                && match_mbid == mbid
+            {
+                return Some(artist.0);
+            }
+        }
+        for artist in self.artists.iter() {
+            if artist.1.name() == match_artist.name() {
+                return Some(artist.0);
+            }
+        }
+
+        None
+    }
+
+    pub fn add_artist(&mut self, artist: Artist) -> ArtistID {
         self.artists.insert(artist)
     }
 }
 
 impl Library {
+    fn parse_track_metadata(
+        path: PathBuf,
+    ) -> Result<(Track, Vec<Release>, Vec<Artist>), TrackParseError> {
+        let metadata = Metadata::new(&path)?;
+
+        let title = match metadata.get("TIT2") {
+            Some(titles) => titles.collect::<Vec<&str>>().join("/"),
+            None => "Unknown Track".to_string(),
+        };
+
+        let duration = metadata.duration().unwrap_or_default();
+
+        let track = Track::new(path, title, duration);
+
+        // Find release, or create if needed.
+        let releases = Self::parse_release_from_track_metadata(&metadata);
+        let artists = Self::parse_album_artist_from_track_metadata(&metadata);
+
+        Ok((track, releases, artists))
+    }
+
     /// Finds an artist from an id3v2 tag.
     ///
     /// # Returns
     ///
     /// - `Option<ArtistID>` - Some(ArtistID) of the tag's artist, or None if no match could be found.
-    fn get_artist_by_tag(&self, tag: &Metadata) -> Option<Vec<ArtistID>> {
-        let mut artists: Vec<ArtistID> = Vec::new();
-
+    fn parse_album_artist_from_track_metadata(tag: &Metadata) -> Vec<Artist> {
         // Match musicbrainz id
-        let musicbrainz_ids = tag.get("MusicBrainz Album Artist Id");
-        if let Some(musicbrainz_ids) = &musicbrainz_ids {
-            for mbid in musicbrainz_ids {
-                for artist in self.artists.iter() {
-                    if let Some(artist_mbid) = artist.1.mbid()
-                        && artist_mbid == mbid
-                    {
-                        artists.push(artist.0);
-                    }
-                }
-            }
-            return Some(artists);
-        }
+        let musicbrainz_ids = match tag.get("TXXX:MusicBrainz Album Artist Id") {
+            Some(it) => it.collect(),
+            None => Vec::new(),
+        };
+        let artist_names = match tag.get("TPE2") {
+            Some(it) => it.collect(),
+            None => Vec::new(),
+        };
 
-        // Match artist tag
-        let artist_names = tag.album_artist().or_else(|| tag.artist());
-        if let Some(artist_names) = artist_names {
-            for artist_name in artist_names {
-                for artist in self.artists.iter() {
-                    if artist_name == artist.1.name() {
-                        artists.push(artist.0);
-                    }
-                }
-            }
-            return Some(artists);
-        }
+        let length = musicbrainz_ids.len().max(artist_names.len());
 
-        None
+        let artists: Vec<Artist> = (0..length)
+            .map(|i| {
+                Artist::new(
+                    artist_names.get(i).cloned().unwrap_or("Unknown Artist"),
+                    musicbrainz_ids.get(i).map(|id| id.to_string()),
+                )
+            })
+            .collect();
+
+        artists
     }
 
     /// Finds a release from an id3v2 tag.
@@ -207,37 +258,27 @@ impl Library {
     /// # Returns
     ///
     /// - `Option<ArtistID>` - Some(ReleaseID) of the tag's release, or None if no match could be found.
-    fn get_release_by_tag(&self, tag: &Metadata) -> Option<Vec<ReleaseID>> {
-        let mut releases: Vec<ReleaseID> = Vec::new();
+    fn parse_release_from_track_metadata(tag: &Metadata) -> Vec<Release> {
+        let musicbrainz_ids = match tag.get("TXXX:MusicBrainz Album Id") {
+            Some(ids) => ids.collect(),
+            None => Vec::new(),
+        };
+        let release_names = match tag.get("TALB") {
+            Some(names) => names.collect(),
+            None => Vec::new(),
+        };
 
-        // Match musicbrainz id
-        let musicbrainz_ids = tag.get("MusicBrainz Album Id");
-        if let Some(musicbrainz_ids) = musicbrainz_ids {
-            for mbid in musicbrainz_ids {
-                for release in self.releases.iter() {
-                    if let Some(release_mbid) = release.1.mbid()
-                        && release_mbid == mbid
-                    {
-                        releases.push(release.0);
-                    }
-                }
-            }
-            return Some(releases);
-        }
+        let length = musicbrainz_ids.len().max(release_names.len());
 
-        // Match album tag
-        let release_names = tag.album();
-        if let Some(release_names) = release_names {
-            for release_name in release_names {
-                for release in self.releases.iter() {
-                    if release_name == release.1.name() {
-                        releases.push(release.0);
-                    }
-                }
-            }
-            return Some(releases);
-        }
+        let releases: Vec<Release> = (0..length)
+            .map(|i| {
+                Release::new(
+                    release_names.get(i).cloned().unwrap_or("Unknown Release"),
+                    musicbrainz_ids.get(i).map(|id| id.to_string()),
+                )
+            })
+            .collect();
 
-        None
+        releases
     }
 }

@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::{path::PathBuf, time::Duration};
 
 use slotmap::new_key_type;
 
@@ -7,15 +7,15 @@ new_key_type! { pub struct TrackID; }
 pub struct Track {
     path: PathBuf,
     title: String,
-    duration: Option<f32>,
+    duration: Duration,
 }
 
 impl Track {
-    pub fn new(path: PathBuf, title: impl Into<String>, duration: Option<f32>) -> Self {
+    pub fn new(path: PathBuf, title: impl Into<String>, duration: impl Into<Duration>) -> Self {
         Track {
             path,
             title: title.into(),
-            duration,
+            duration: duration.into(),
         }
     }
 }
@@ -29,7 +29,7 @@ impl Track {
         &self.title
     }
 
-    pub fn duration(&self) -> Option<f32> {
+    pub fn duration(&self) -> Duration {
         self.duration
     }
 }
