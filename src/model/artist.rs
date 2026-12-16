@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use slotmap::new_key_type;
 
 use crate::model::release::ReleaseID;
@@ -7,7 +9,7 @@ new_key_type! {pub struct ArtistID;}
 pub struct Artist {
     name: String,
     mbid: Option<String>,
-    releases: Vec<ReleaseID>,
+    releases: HashSet<ReleaseID>,
 }
 
 impl Artist {
@@ -15,7 +17,7 @@ impl Artist {
         Artist {
             name: name.into(),
             mbid: mbid.into(),
-            releases: Vec::new(),
+            releases: HashSet::new(),
         }
     }
 }
@@ -28,10 +30,14 @@ impl Artist {
     pub fn mbid(&self) -> Option<&str> {
         self.mbid.as_deref()
     }
+
+    pub fn releases(&self) -> impl Iterator<Item = ReleaseID> {
+        self.releases.iter().copied()
+    }
 }
 
 impl Artist {
-    pub fn add_release(&mut self, release_id: ReleaseID) {
-        self.releases.push(release_id);
+    pub fn add_release(&mut self, release_id: ReleaseID) -> bool {
+        self.releases.insert(release_id)
     }
 }

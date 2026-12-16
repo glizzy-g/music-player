@@ -47,28 +47,51 @@ impl MusicPlayer {
 }
 
 impl MusicPlayer {
-    pub fn get_track(&self, track_id: TrackID) -> &Track {
-        self.library.get_track(track_id)
+    pub fn tracks(&self) -> impl Iterator<Item = (TrackID, &Track)> {
+        self.library.tracks()
     }
 
-    pub fn get_tracks(&self) -> impl Iterator<Item = (TrackID, &Track)> {
-        self.library.get_tracks()
+    pub fn releases(&self) -> impl Iterator<Item = (ReleaseID, &Release)> {
+        self.library.releases()
     }
 
-    pub fn get_release(&self, release_id: ReleaseID) -> &Release {
-        self.library.get_release(release_id)
+    pub fn artists(&self) -> impl Iterator<Item = (ArtistID, &Artist)> {
+        self.library.artists()
+    }
+}
+
+impl MusicPlayer {
+    pub fn get_track(&self, id: TrackID) -> &Track {
+        self.library.get_track(id)
     }
 
-    pub fn get_releases(&self) -> impl Iterator<Item = (ReleaseID, &Release)> {
-        self.library.get_releases()
+    pub fn get_tracks(
+        &self,
+        ids: impl IntoIterator<Item = TrackID>,
+    ) -> impl Iterator<Item = (TrackID, &Track)> {
+        self.library.get_tracks(ids)
     }
 
-    pub fn get_artist(&self, artist_id: ArtistID) -> &Artist {
-        self.library.get_artist(artist_id)
+    pub fn get_release(&self, id: ReleaseID) -> &Release {
+        self.library.get_release(id)
     }
 
-    pub fn get_artists(&self) -> impl Iterator<Item = (ArtistID, &Artist)> {
-        self.library.get_artists()
+    pub fn get_releases(
+        &self,
+        ids: impl IntoIterator<Item = ReleaseID>,
+    ) -> impl Iterator<Item = (ReleaseID, &Release)> {
+        self.library.get_releases(ids)
+    }
+
+    pub fn get_artist(&self, id: ArtistID) -> &Artist {
+        self.library.get_artist(id)
+    }
+
+    pub fn get_artists(
+        &self,
+        ids: impl IntoIterator<Item = ArtistID>,
+    ) -> impl Iterator<Item = (ArtistID, &Artist)> {
+        self.library.get_artists(ids)
     }
 }
 

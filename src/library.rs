@@ -4,10 +4,13 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use slotmap::SlotMap;
-
 use crate::{
-    library::error::{ScanError, TrackParseError},
+    library::{
+        artist_store::ArtistStore,
+        error::{ScanError, TrackParseError},
+        release_store::ReleaseStore,
+        track_store::TrackStore,
+    },
     metadata::Metadata,
     model::{
         artist::{Artist, ArtistID},
@@ -15,6 +18,10 @@ use crate::{
         track::{Track, TrackID},
     },
 };
+
+mod artist_store;
+mod release_store;
+mod track_store;
 
 pub mod error;
 
@@ -26,9 +33,9 @@ pub mod error;
 /// - `releases` (`Vec<Release>`) - Releases (e.g. albums, singles, etc) in this library.
 /// - `artists` (`Vec<Artist>`) - Artists in this library.
 pub struct Library {
-    tracks: SlotMap<TrackID, Track>,
-    releases: SlotMap<ReleaseID, Release>,
-    artists: SlotMap<ArtistID, Artist>,
+    tracks: TrackStore,
+    releases: ReleaseStore,
+    artists: ArtistStore,
 }
 
 impl Library {
@@ -39,9 +46,9 @@ impl Library {
     /// - `Self` - Returns an empty library.
     pub fn new() -> Self {
         Library {
-            tracks: SlotMap::<TrackID, Track>::with_key(),
-            releases: SlotMap::<ReleaseID, Release>::with_key(),
-            artists: SlotMap::<ArtistID, Artist>::with_key(),
+            tracks: TrackStore::new(),
+            releases: ReleaseStore::new(),
+            artists: ArtistStore::new(),
         }
     }
 }
@@ -87,12 +94,12 @@ impl Library {
                 .collect();
 
             for id in &release_ids {
-                self.releases[*id].add_track(track_id);
+                self.releases.get_mut(*id).add_track(track_id);
             }
 
             for id in &artist_ids {
                 for release_id in &release_ids {
-                    self.artists[*id].add_release(*release_id);
+                    self.artists.get_mut(*id).add_release(*release_id);
                 }
             }
         }
@@ -118,86 +125,77 @@ impl Library {
 }
 
 impl Library {
-    /// Get a Track by ID.
-    ///
-    /// # Returns
-    ///
-    /// - `&Track` - An immutable reference to the Track associated with the given ID.
-    pub fn get_track(&self, track_id: TrackID) -> &Track {
-        &self.tracks[track_id]
-    }
-
-    /// Gets a list of tracks in this library.
-    ///
-    /// # Returns
-    ///
-    /// - `Vec<&Track>` - The tracks associated with this library.
-    pub fn get_tracks(&self) -> impl Iterator<Item = (TrackID, &Track)> {
+    pub fn tracks(&self) -> impl Iterator<Item = (TrackID, &Track)> {
         self.tracks.iter()
     }
 
-    pub fn add_track(&mut self, track: Track) -> TrackID {
-        self.tracks.insert(track)
-    }
-
-    pub fn get_releases(&self) -> impl Iterator<Item = (ReleaseID, &Release)> {
+    pub fn releases(&self) -> impl Iterator<Item = (ReleaseID, &Release)> {
         self.releases.iter()
     }
 
-    pub fn get_release(&self, release_id: ReleaseID) -> &Release {
-        &self.releases[release_id]
+    pub fn artists(&self) -> impl Iterator<Item = (ArtistID, &Artist)> {
+        self.artists.iter()
+    }
+}
+
+impl Library {
+    pub fn get_track(&self, id: TrackID) -> &Track {
+        self.tracks.get(id)
     }
 
-    pub fn match_release(&self, match_release: &Release) -> Option<ReleaseID> {
-        for release in self.releases.iter() {
-            if let Some(mbid) = release.1.mbid()
-                && let Some(match_mbid) = match_release.mbid()
-                && match_mbid == mbid
-            {
-                return Some(release.0);
-            }
-        }
-        for release in self.releases.iter() {
-            if release.1.name() == match_release.name() {
-                return Some(release.0);
-            }
-        }
+    pub fn get_tracks(
+        &self,
+        ids: impl IntoIterator<Item = TrackID>,
+    ) -> impl Iterator<Item = (TrackID, &Track)> {
+        ids.into_iter().map(|id| (id, self.get_track(id)))
+    }
 
-        None
+    pub fn add_track(&mut self, track: Track) -> TrackID {
+        self.tracks.add(track)
+    }
+
+    pub fn get_release(&self, id: ReleaseID) -> &Release {
+        self.releases.get(id)
+    }
+
+    pub fn get_releases(
+        &self,
+        ids: impl IntoIterator<Item = ReleaseID>,
+    ) -> impl Iterator<Item = (ReleaseID, &Release)> {
+        ids.into_iter().map(|id| (id, self.get_release(id)))
     }
 
     pub fn add_release(&mut self, release: Release) -> ReleaseID {
-        self.releases.insert(release)
+        self.releases.add(release)
     }
 
-    pub fn get_artists(&self) -> impl Iterator<Item = (ArtistID, &Artist)> {
-        self.artists.iter()
+    pub fn match_release(&self, release: &Release) -> Option<ReleaseID> {
+        release
+            .mbid()
+            .and_then(|mbid| self.releases.by_mbid(mbid))
+            .or_else(|| self.releases.by_name(release.name()))
     }
 
-    pub fn get_artist(&self, artist_id: ArtistID) -> &Artist {
-        &self.artists[artist_id]
+    pub fn get_artist(&self, id: ArtistID) -> &Artist {
+        self.artists.get(id)
     }
 
-    pub fn match_artist(&self, match_artist: &Artist) -> Option<ArtistID> {
-        for artist in self.artists.iter() {
-            if let Some(mbid) = artist.1.mbid()
-                && let Some(match_mbid) = match_artist.mbid()
-                && match_mbid == mbid
-            {
-                return Some(artist.0);
-            }
-        }
-        for artist in self.artists.iter() {
-            if artist.1.name() == match_artist.name() {
-                return Some(artist.0);
-            }
-        }
-
-        None
+    pub fn get_artists(
+        &self,
+        ids: impl IntoIterator<Item = ArtistID>,
+    ) -> impl Iterator<Item = (ArtistID, &Artist)> {
+        ids.into_iter().map(|id| (id, self.get_artist(id)))
     }
 
     pub fn add_artist(&mut self, artist: Artist) -> ArtistID {
-        self.artists.insert(artist)
+        self.artists.add(artist)
+    }
+
+    pub fn match_artist(&self, artist: &Artist) -> Option<ArtistID> {
+        artist
+            .mbid()
+            .and_then(|mbid| self.artists.by_mbid(mbid))
+            .or_else(|| self.artists.by_name(artist.name()))
     }
 }
 
@@ -208,7 +206,7 @@ impl Library {
         let metadata = Metadata::new(&path)?;
 
         let title = match metadata.get("TIT2") {
-            Some(titles) => titles.collect::<Vec<&str>>().join("/"),
+            Some(titles) => titles.into_iter().collect::<Vec<&str>>().join("/"),
             None => "Unknown Track".to_string(),
         };
 
@@ -231,11 +229,11 @@ impl Library {
     fn parse_album_artist_from_track_metadata(tag: &Metadata) -> Vec<Artist> {
         // Match musicbrainz id
         let musicbrainz_ids = match tag.get("TXXX:MusicBrainz Album Artist Id") {
-            Some(it) => it.collect(),
+            Some(it) => it.into_iter().collect(),
             None => Vec::new(),
         };
         let artist_names = match tag.get("TPE2") {
-            Some(it) => it.collect(),
+            Some(it) => it.into_iter().collect(),
             None => Vec::new(),
         };
 
@@ -260,11 +258,11 @@ impl Library {
     /// - `Option<ArtistID>` - Some(ReleaseID) of the tag's release, or None if no match could be found.
     fn parse_release_from_track_metadata(tag: &Metadata) -> Vec<Release> {
         let musicbrainz_ids = match tag.get("TXXX:MusicBrainz Album Id") {
-            Some(ids) => ids.collect(),
+            Some(ids) => ids.into_iter().collect(),
             None => Vec::new(),
         };
         let release_names = match tag.get("TALB") {
-            Some(names) => names.collect(),
+            Some(names) => names.into_iter().collect(),
             None => Vec::new(),
         };
 
