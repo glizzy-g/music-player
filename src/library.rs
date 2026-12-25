@@ -1,6 +1,5 @@
 use std::{
-    fs::{DirEntry, ReadDir, read_dir},
-    io,
+    fs::{ReadDir, read_dir},
     path::{Path, PathBuf},
 };
 
@@ -61,16 +60,10 @@ impl Default for Library {
 
 impl Library {
     pub fn scan(&mut self, path: impl AsRef<Path>) -> Result<(), ScanError> {
-        let mut track_files: Vec<DirEntry> = Vec::new();
-
-        let start_dir = read_dir(path)?;
-        Self::scan_folder_recursive(start_dir, &mut track_files)?;
-
         let mut parsed_tracks: Vec<(Track, Vec<Release>, Vec<Artist>)> = Vec::new();
 
-        for track_file in track_files {
-            parsed_tracks.push(Self::parse_track_metadata(track_file.path())?);
-        }
+        let start_dir = read_dir(path)?;
+        Self::scan_folder_recursive(start_dir, &mut parsed_tracks)?;
 
         for parsed_track in parsed_tracks {
             let track_id = self.add_track(parsed_track.0);
@@ -107,7 +100,10 @@ impl Library {
         Ok(())
     }
 
-    fn scan_folder_recursive(dir: ReadDir, acc: &mut Vec<DirEntry>) -> Result<(), io::Error> {
+    fn scan_folder_recursive(
+        dir: ReadDir,
+        acc: &mut Vec<(Track, Vec<Release>, Vec<Artist>)>,
+    ) -> Result<(), TrackParseError> {
         for entry in dir {
             let entry = entry?;
 
@@ -116,7 +112,7 @@ impl Library {
             } else if entry.file_type()?.is_file()
                 && entry.path().extension().is_some_and(|ext| ext == "mp3")
             {
-                acc.push(entry);
+                acc.push(Self::parse_track_metadata(entry.path())?);
             }
         }
 
